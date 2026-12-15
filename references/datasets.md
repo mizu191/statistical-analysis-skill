@@ -1,8 +1,13 @@
 # 固定案例数据字典参考（Reference data dictionaries）
 
 > **重要**：以下字典来自 UCI 公开数据集描述，仅作**背景参考**，帮助 Agent 识别
-> 字段语义与单位。**运行时以 `/input/case.json` 与 `task.md` 中提供的实际数据字典
-> 为最高依据**；若两者冲突，以运行时材料为准，并在结果中注明。
+> 字段语义、单位与结构。**运行时以 `/input/case.json` 与 `task.md` 中提供的实际
+> 数据字典为最高依据**；若两者冲突，以运行时材料为准，并在结果中注明。
+>
+> 本文**不提供任何统计结论**（均值、p 值、效应量等均须由 Agent 按 SKILL.md 在
+> 实际数据上计算）。运行时数据可能与原始公开版本不同（例如被注入缺失值、异常值
+> 或重复记录），因此务必对**实际读入的数据**执行 SKILL.md §3.2 的检查，不要用
+> 本文件的结构描述替代实测。
 
 ## 1. Concrete（混凝土抗压强度，UCI，1030 行）
 
@@ -19,14 +24,11 @@ artificial neural networks", Cement and Concrete Research, 1998。1030 个样本
 | Superplasticizer（或 superplastic） | 高效减水剂 | kg/m³ | |
 | Coarse Aggregate（或 coarseagg） | 粗骨料 | kg/m³ | |
 | Fine Aggregate（或 fineagg） | 细骨料 | kg/m³ | |
-| Age | 龄期 | 天 (day) | |
+| Age | 龄期 | 天 (day) | 常见分组变量（早龄期/28 天/长龄期） |
 | Concrete compressive strength（或 strength） | 抗压强度 | MPa | 目标变量 |
 
-已知特性（用于自检，非预制答案）：
-- 原始数据中存在约 **25 行完全重复**（去重是本题「重复记录」的典型考查点）。
-- 无缺失值；全部连续变量。强度范围约 2.3–82.6 MPa，均值约 35.8 MPa。
-- 若任务比较龄期组（如早龄期 vs 标准 28 天 vs 长龄期），分组后先检验正态性与
-  方差齐性，再选 t 检验/Welch/非参数或 ANOVA。
+结构提示：原始公开版本存在**部分完全重复的行**（去重是「重复记录」的典型考查点）；
+是否仍有重复、以及是否有缺失/异常，须以实际读入数据为准，逐项实测并报告。
 
 ## 2. Iris（鸢尾花，UCI/Fisher，150 行，bezdek 变体）
 
@@ -41,11 +43,8 @@ artificial neural networks", Cement and Concrete Research, 1998。1030 个样本
 | petal width | 花瓣宽度 | cm | |
 | species / class | 物种 | 分类 | setosa / versicolor / virginica，各 50 |
 
-已知特性（自检用）：
-- 无缺失、无精确重复行；三组等样本量（50/50/50）。
-- 花瓣长度组均值约：setosa 1.46、versicolor 4.26、virginica 5.55 cm；
-  单因素 ANOVA F(2,147) ≈ 1180，η² ≈ 0.94（极强效应）。
-- 典型任务：跨物种比较某一特征（描述统计 + 假设检验 + 效应量 + 置信区间 + 解释）。
+结构提示：三组等样本量（50/50/50）。典型任务是跨物种比较某一特征（描述统计 +
+假设检验 + 效应量 + 置信区间 + 解释）；花瓣长度与花瓣宽度对物种区分度很高。
 
 ## 3. Wine（葡萄酒化学分析，UCI，178 行）
 
@@ -69,16 +68,14 @@ artificial neural networks", Cement and Concrete Research, 1998。1030 个样本
 | proline | 脯氨酸 | mg/L | |
 | class / cultivar | 品种 | 分类 | UCI 为 1/2/3（59/71/48）；sklearn 为 0/1/2 |
 
-已知特性（自检用）：
-- 无缺失、无精确重复行。
-- 酒精含量组均值约：class1 13.74、class2 12.28、class3 13.15 % vol；
-  单因素 ANOVA F(2,175) ≈ 135，η² ≈ 0.61（大效应）。
-- 典型任务：跨品种比较某一化学特征。
+结构提示：三组样本量 59/71/48。典型任务是跨品种比较某一化学特征。注意 UCI 与
+sklearn 的类别编码可能不同（1/2/3 vs 0/1/2），以实际数据字典为准。
 
 ## 使用建议
 
-1. 先按 §3.0 读运行时数据字典，确认列名、单位、类型；本文件列名只是常见拼写
-   （如 `superplastic` vs `superplasticizer`、`class` vs `species`），**以实际为准**。
+1. 先按 SKILL.md §3.0 读运行时数据字典，确认列名、单位、类型；本文件列名只是
+   常见拼写（如 `superplastic` vs `superplasticizer`、`class` vs `species`），
+   **以实际为准**。
 2. 数值字段若被读成字符串（如数据库 TEXT 列），先显式转换并记录规则。
-3. 任何"已知特性"只用于**交叉自检**（算出来的数字与量级是否一致），不得当作
-   预制答案写入 result.json。
+3. 对实际数据执行缺失值 / 异常值 / 重复记录检查，结果写入 `result.json` 的
+   `data_quality`，不要以本文件的结构描述代替实测。
