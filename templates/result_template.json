@@ -1,0 +1,57 @@
+{
+  "case_id": "CHANGE_ME",
+  "status": "completed",
+  "input": {
+    "task": "任务要求的简要转述",
+    "data_source": "原始文件路径或数据库/表名",
+    "data_dictionary_used": "运行时数据字典要点",
+    "n_rows_original": 0,
+    "n_rows_after_cleaning": 0
+  },
+  "data_quality": {
+    "missing": {"field": {"n_missing": 0, "pct": 0.0, "handling": "规则与理由"}},
+    "outliers": {"field": {"rule": "1.5*IQR", "n_outliers": 0, "values": [], "decision": "保留/剔除并双报"}},
+    "duplicates": {"n_duplicate_rows": 0, "n_before": 0, "n_after": 0, "rule": "整行完全匹配"}
+  },
+  "descriptive": {
+    "variable": {"unit": "", "n": 0, "mean": 0.0, "median": 0.0, "sd": 0.0,
+                 "q1": 0.0, "q3": 0.0, "iqr": 0.0, "min": 0.0, "max": 0.0,
+                 "skewness": 0.0, "kurtosis": 0.0}
+  },
+  "assumptions": {
+    "normality": {"method": "Shapiro-Wilk", "field": "W": 0.0, "p": 0.0, "normal_at_0.05": true},
+    "variance_homogeneity": {"method": "Levene", "statistic": 0.0, "p": 0.0, "homogeneous_at_0.05": true}
+  },
+  "inference": {
+    "design": "two independent groups / one-way / paired / correlation",
+    "method": "Welch's t-test",
+    "statistic": 0.0,
+    "df": 0,
+    "p": 0.0,
+    "posthoc": [{"pair": "A vs B", "method": "", "p_adj": 0.0, "significant_0.05": true}]
+  },
+  "effect_size": {
+    "name": "Cohen's d / eta_squared / rank_biserial_r",
+    "value": 0.0,
+    "ci95": [0.0, 0.0],
+    "direction": "A > B",
+    "interpretation": "small/medium/large"
+  },
+  "confidence_intervals": {
+    "mean_difference": [0.0, 0.0],
+    "note": "区间是总体参数的可信范围，非个体取值范围"
+  },
+  "interpretation": "用效应方向+效应大小(CI)+证据强度(p,df)+适用条件+剩余不确定性组织",
+  "sources": ["文件路径/页/行/查询语句"],
+  "uncertainty": ["需要人工确认的环节、查询失败、无法解释的结果"],
+  "change_records": [
+    {"step": "去重", "reason": "整行完全匹配", "n_affected": 0},
+    {"step": "缺失处理", "reason": "", "n_affected": 0}
+  ],
+  "reproducibility": {
+    "code": "完整代码或脚本路径",
+    "dependencies": {"python": "3.x", "numpy": "", "scipy": ""},
+    "random_seed": null,
+    "data_sha256": {"raw": "", "cleaned": ""}
+  }
+}
