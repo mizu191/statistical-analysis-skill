@@ -1,2 +1,69 @@
-# statistical-analysis-skill
-Statistical analysis &amp; result interpretation skill (Agentic Science Playground challenge-c0e1e220): reproducible descriptive/inferential statistics, effect sizes, confidence intervals, and data-quality handling.
+# statistical-analysis Skill（统计分析与结果解读）
+
+把「科研数据分析」做成可复核的最小流程：从带缺失值、异常值、重复记录和字段语义
+不清的数据，走到能写进报告、可被第三方复算的结论。
+
+## 这个 Skill 解决什么
+
+Agent 或统计工具几分钟就能算出一串数字，问题往往出在数字之外：缺失值被当 0、
+异常值静默进入均值、重复记录让样本量虚增、三组塞进两样本 t 检验、只报 p 值不报
+效应量与区间、代码换台机器就报错、数据库字段单位与类型没人交代。本 Skill 用一套
+**可检查的规则**把这些坑逐一堵住。
+
+## 文件结构
+
+```
+SKILL.md                      # 主文档：触发条件、铁律、11 步工作流、方法决策表
+scripts/statskit.py           # 规范实现（numpy+scipy）：描述/清洗/假设/检验/效应量/区间
+references/datasets.md        # 三个固定案例（Concrete/Iris/Wine）数据字典参考
+templates/result_template.json# result.json 结构模板
+README.md                     # 本文件
+```
+
+## 调用方式
+
+- **触发**：任务涉及描述统计、组间/配对比较、推断统计、效应量、置信区间、结果
+  解释或数据清洗（缺失/异常/重复/数据库字段）时，加载本 Skill 并按其流程执行。
+- **输入**：任务说明 + 数据字典 + 数据文件（CSV / SQLite / 其他），以及输出契约
+  `output_contract`（若有）。
+- **输出**：`result.json`（含 `case_id` + 全部 output_contract 字段 + 状态/来源/
+  不确定性/变更记录），以及清洗表、图表、代码、日志、规则表等可复算证据。
+
+## 关键方法与口径
+
+- **清洗**：缺失值不当 0、不静默删除；异常值（1.5×IQR / |z|>3）先报告再决定；
+  重复记录先报数再去重。
+- **假设检验**：正态性用 Shapiro-Wilk（n<50）/Anderson-Darling 等；方差齐性用
+  Levene（默认，稳健）。先检验、后选方法，结果写入报告。
+- **方法选择**：两独立组 → Student t / Welch t / Mann-Whitney U；配对 → paired t /
+  Wilcoxon；≥3 组 → ANOVA / Welch ANOVA / Kruskal-Wallis + 校正后的事后比较。
+- **效应量与区间**：Cohen's d / Hedges g / η² / ω² / rank-biserial r / Cramér's V，
+  每个都给 95% CI 与方向；结论区分统计显著与实际意义。
+- **可复现**：代码 + 版本 + 种子 + 数据 sha256 + 清洗规则表 + 日志。
+
+## 适用场景与限制
+
+- **适用**：样本来自观测/实验记录，需要"组间是否有差异、差异多大、结论多确定"的
+  报告；数据结构为数值/分类/日期，含缺失、异常、重复、字段语义问题。
+- **不适用**：实验方案设计、样本量/功效估算、论文正文写作；字段单位/语义完全
+  无法确认且任务不提供依据时，应追问或显式声明假设，而非硬算。
+
+## 失败处理
+
+样本量不足（组内 n<2）、组内方差为零、缺失比例过高、假设不成立、数据库连接失败
+等情形，SKILL.md §5 给出对应处置：如实报告、降级为描述统计或非参数方法、`status=
+partial/failed` 并写明缺失，绝不编造。
+
+## 最小调用示例（示意，非正式案例结果）
+
+```python
+# 见 SKILL.md §7；示意输入与接口，实际数值以正式案例为准
+from scripts.statskit import compare_two, describe, iqr_outliers, normality
+```
+
+## 自查方法
+
+1. 用 `references/datasets.md` 的"已知特性"交叉核对量级（如 Iris 花瓣长度 ANOVA
+   F≈1180），数字不在同量级说明口径或计算有误。
+2. 复算性检查：固定种子与版本后重跑，所有统计量应逐位一致。
+3. 完整性检查：每个 p 值旁是否有效应量、自由度、95% CI 与解释。
