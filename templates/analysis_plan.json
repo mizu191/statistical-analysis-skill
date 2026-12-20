@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "data": {
+    "path": null,
+    "table": null,
+    "query": null,
+    "encoding": null,
+    "delimiter": null,
+    "no_header": false
+  },
+  "columns": {
+    "units": {},
+    "missing_sentinels": {},
+    "unit_conversions": {},
+    "numeric": [],
+    "categorical": []
+  },
+  "cleaning": {
+    "deduplicate": true
+  },
+  "bootstrap": 200,
+  "analyses": [
+    {
+      "id": "compare_outcomes",
+      "design": "independent",
+      "group": "group_column",
+      "outcomes": ["outcome_1", "outcome_2"]
+    }
+  ],
+  "report_fields": {}
+}
