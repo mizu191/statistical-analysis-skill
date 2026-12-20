@@ -292,8 +292,12 @@ def compare_many(groups, names=None, posthoc_correction="holm") -> dict:
 
     norm = all(stats.shapiro(g).pvalue > 0.05 for g in groups if len(g) >= 3)
     lev = stats.levene(*groups, center="median")
+    sds = np.array([np.std(g, ddof=1) for g in groups])
+    var_ratio = float(sds.max() / sds.min()) if sds.min() > 0 else float("inf")
     out["assumption"] = {"all_normal": bool(norm), "equal_var": bool(lev.pvalue > 0.05),
-                         "levene_p": _fmt(lev.pvalue)}
+                         "levene_p": _fmt(lev.pvalue),
+                         "max_min_sd_ratio": _fmt(var_ratio),
+                         "note": "Levene 显著且 max/min SD 比值大时，方差齐性不成立，用 Welch"}
 
     effect = eta_squared(groups)
     out["effect"] = effect
@@ -330,36 +334,73 @@ def compare_many(groups, names=None, posthoc_correction="holm") -> dict:
     return out
 
 
+def tukey_hsd(groups, names, alpha: float = 0.05) -> list:
+    """Tukey's Honest Significant Difference for one-way ANOVA (equal-var, normal).
+
+    Uses the studentized-range distribution (scipy>=1.7). Returns one dict per pair
+    with the mean difference, HSD threshold, q statistic, adjusted p and significance.
+    """
+    groups = [_arr(g) for g in groups]
+    k = len(groups)
+    ns = np.array([len(g) for g in groups], dtype=float)
+    means = np.array([np.mean(g) for g in groups])
+    df_w = float(np.sum(ns) - k)
+    # MS_within (pooled within-group variance)
+    mse = sum((len(g) - 1) * np.var(g, ddof=1) for g in groups) / df_w if df_w > 0 else 0.0
+    q_crit = float(stats.studentized_range.ppf(1 - alpha, k, df_w)) if HAVE_SCIPY else 0.0
+
+    pairs = []
+    for i in range(k):
+        for j in range(i + 1, k):
+            diff = means[i] - means[j]
+            # HSD for possibly unequal group sizes (Tukey-Kramer)
+            se = math.sqrt((mse / 2.0) * (1.0 / ns[i] + 1.0 / ns[j])) if mse > 0 else 0.0
+            hsd = q_crit * se
+            q = abs(diff) / se if se > 0 else float("inf")
+            p = float(2.0 * (1.0 - stats.studentized_range.cdf(q, k, df_w))) if (HAVE_SCIPY and se > 0) else None
+            pairs.append({
+                "pair": f"{names[i]} vs {names[j]}",
+                "method": "Tukey HSD",
+                "mean_diff": _fmt(diff),
+                "hsd": _fmt(hsd),
+                "q": _fmt(q),
+                "p": _fmt(p) if p is not None else None,
+                "significant_0.05": bool(abs(diff) > hsd),
+            })
+    return pairs
+
+
 def _posthoc(groups, names, correction, normal, equal_var):
     k = len(groups)
+    # ANOVA (normal + equal var) -> Tukey HSD (the standard post-hoc)
+    if normal and equal_var:
+        try:
+            return tukey_hsd(groups, names)
+        except Exception:
+            pass  # fall back to Holm-corrected t below
+
     pairs = []
     raw_p = []
     for i in range(k):
         for j in range(i + 1, k):
             if normal:
-                if equal_var:
-                    t = stats.ttest_ind(groups[i], groups[j], equal_var=True)
-                    dof = len(groups[i]) + len(groups[j]) - 2
-                    meth = "t"
-                else:
-                    t = stats.ttest_ind(groups[i], groups[j], equal_var=False)
-                    dof = _welch_df(groups[i], groups[j])
-                    meth = "welch-t"
-                pairs.append({"pair": f"{names[i]} vs {names[j]}", "method": meth,
+                t = stats.ttest_ind(groups[i], groups[j], equal_var=False)
+                dof = _welch_df(groups[i], groups[j])
+                pairs.append({"pair": f"{names[i]} vs {names[j]}", "method": "welch-t (Holm)",
                               "statistic": _fmt(t.statistic), "df": _fmt(float(dof))})
                 raw_p.append(t.pvalue)
             else:
                 u = stats.mannwhitneyu(groups[i], groups[j], alternative="two-sided")
-                pairs.append({"pair": f"{names[i]} vs {names[j]}", "method": "mannwhitney-u",
-                              "statistic": _fmt(u.statistic), "df": None})
+                # rank-biserial for direction
+                r = 1 - 2 * u.statistic / (len(groups[i]) * len(groups[j]))
+                pairs.append({"pair": f"{names[i]} vs {names[j]}", "method": "mannwhitney-u (Holm, Dunn approx.)",
+                              "statistic": _fmt(u.statistic), "df": None, "rank_biserial_r": _fmt(r)})
                 raw_p.append(u.pvalue)
 
     if correction == "bonferroni":
         adj = [min(1.0, p * (k * (k - 1) / 2)) for p in raw_p]
-    elif correction == "holm":
-        adj = _holm(raw_p)
     else:
-        adj = raw_p
+        adj = _holm(raw_p)
     for pair, p, pa in zip(pairs, raw_p, adj):
         pair["p_raw"] = _fmt(p)
         pair["p_adj"] = _fmt(pa)
