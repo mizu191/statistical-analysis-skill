@@ -137,6 +137,29 @@ check("zero-variance group no crash", "method" in S.compare_two([5, 5, 5], [1, 2
 check("identical independent groups no crash", "method" in S.compare_two([1, 2, 3, 4], [1, 2, 3, 4], bootstrap_iterations=0))
 check("many zero variance no crash", "method" in S.compare_many([[1, 1, 1], [2, 2, 2], [3, 3, 3]]))
 
+# Categorical association, including Fisher with an infinite odds ratio.
+cat_x = ["A"] * 20 + ["B"] * 20
+cat_y = ["yes"] * 14 + ["no"] * 6 + ["yes"] * 6 + ["no"] * 14
+cat = S.categorical_association(cat_x, cat_y, bootstrap_iterations=50)
+expected_table = np.array([[6, 14], [14, 6]])
+chi_yates = stats.chi2_contingency(expected_table, correction=True)
+check("categorical chi-square p matches scipy", abs(cat["p"] - chi_yates.pvalue) < 1e-6)
+chi_plain = float(stats.chi2_contingency(expected_table, correction=False)[0])
+check("Cramer's V reference", abs(cat["effect"]["value"] - math.sqrt(chi_plain / 40)) < 1e-6)
+check("categorical noncentral CI", cat["effect"]["ci95"]["method"].startswith("noncentral chi-square"))
+fisher = S.categorical_association(["A"] * 5 + ["B"] * 5, ["no"] * 5 + ["yes"] * 5, bootstrap_iterations=0)
+check("Fisher infinite odds ratio safe", fisher["method"] == "Fisher exact" and fisher["odds_ratio"] is None
+      and math.isfinite(fisher["statistic"]))
+cat_missing = S.categorical_association(["A", None, "B", "A", "B"], ["yes", "no", "no", None, "yes"], bootstrap_iterations=0)
+check("categorical joint missing count", cat_missing["n_complete"] == 3 and cat_missing["n_incomplete_excluded"] == 2)
+null_cat = S.categorical_association(["A", "A", "B", "B"] * 5, ["yes", "no"] * 10, bootstrap_iterations=0)
+check("null Cramer's V CI starts at zero", null_cat["effect"]["value"] == 0 and null_cat["effect"]["ci95"]["ci"][0] == 0)
+check("categorical unequal lengths rejected", "equal lengths" in S.categorical_association([1, 2], [1], 0)["error"])
+sparse_cat = S.categorical_association(["A"] * 4 + ["B"] * 4 + ["C"] * 4,
+                                       ["u", "v", "w"] * 4, bootstrap_iterations=20)
+check("sparse RxC uses Monte Carlo", sparse_cat["method"] == "Chi-square Monte Carlo permutation"
+      and sparse_cat["monte_carlo"]["iterations"] == 2000)
+
 # All public return objects must be JSON serializable and deterministic.
 for name, obj in [("two", t), ("many", cm), ("paired", paired), ("corr", corr)]:
     try:
