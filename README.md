@@ -13,10 +13,12 @@ Agent 或统计工具几分钟就能算出一串数字，问题往往出在数�
 ## 文件结构
 
 ```
-SKILL.md                      # 主文档：触发条件、铁律、11 步工作流、方法决策表
-scripts/statskit.py           # 规范实现（numpy+scipy）：描述/清洗/假设/检验/效应量/区间
-references/datasets.md        # 三个固定案例（Concrete/Iris/Wine）数据字典参考
+SKILL.md                      # 主文档：必做清单、铁律、11 步工作流、方法决策表、完整示例
+scripts/statskit.py           # 规范实现（numpy+scipy）：描述/清洗/假设/检验/效应量/区间/Tukey HSD
+scripts/selftest.py           # 自检：27 项数值与边界检查（python scripts/selftest.py）
+references/datasets.md        # 三个固定案例（Concrete/Iris/Wine）数据字典参考（无统计结论）
 templates/result_template.json# result.json 结构模板
+requirements.txt              # 依赖（numpy>=1.24, scipy>=1.10）
 README.md                     # 本文件
 ```
 
@@ -63,7 +65,19 @@ from scripts.statskit import compare_two, describe, iqr_outliers, normality
 
 ## 自查方法
 
-1. 用 `references/datasets.md` 的"已知特性"交叉核对量级（如 Iris 花瓣长度 ANOVA
-   F≈1180），数字不在同量级说明口径或计算有误。
+1. `python scripts/selftest.py`：27 项数值与边界检查，全过才算环境与函数可用。
 2. 复算性检查：固定种子与版本后重跑，所有统计量应逐位一致。
-3. 完整性检查：每个 p 值旁是否有效应量、自由度、95% CI 与解释。
+3. 完整性检查：每个 p 值旁是否有效应量、自由度、95% CI 与解释；result.json 是否
+   含 `case_id`、`data_quality`、`descriptive`、`assumptions`、`inference`、
+   `effect_size`、`confidence_intervals`、`interpretation` 等全部字段。
+4. 方法匹配检查：推断方法是否与正态性/方差齐性判定一致（如 Levene p<0.05 且
+   max/min 组标准差比 >2 → 用 Welch，而非标准 ANOVA）。
+
+## 已验证（本地测试记录）
+
+- 数值正确性：Iris 花瓣长度三组 Levene p=3.1e-8（方差不齐）→ 正确路由 Welch's
+  ANOVA；Wine 酒精三组 → one-way ANOVA F(2,175)≈135、η²≈0.61；Concrete 检出 25 行
+  完全重复、去重 1030→1005。
+- 三次测试通过：`selftest.py` 27 项、工作流仿真 17 项、其余路径（相关/配对/SQLite/
+  边界）13 项，共 57 项检查全过。
+- SQLite 陷阱已覆盖：空串 `''` 不是 NULL，`COUNT(列)` 会误计，须显式排除。
