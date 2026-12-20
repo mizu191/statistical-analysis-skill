@@ -478,7 +478,7 @@ def compare_two(x, y, paired: bool = False, bootstrap_iterations: int = 500) -> 
                 zcrit = float(stats.norm.ppf(0.975))
                 dz_ci = [_fmt(dz - zcrit * dz_se), _fmt(dz + zcrit * dz_se)]
             return {**out, "method": "paired t-test", "statistic": _fmt(result.statistic),
-                    "p": _fmt(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05), "df": n - 1,
+                    "p": _fmt(result.pvalue), "p_exact": float(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05), "df": n - 1,
                     "effect": {"name": "Cohen's dz", "cohens_dz": _fmt(dz), "ci95": dz_ci,
                                "ci_method": "normal approximation for standardized paired effect",
                                "direction": "x>y" if mean_diff > 0 else "x<y"},
@@ -497,7 +497,7 @@ def compare_two(x, y, paired: bool = False, bootstrap_iterations: int = 500) -> 
         r = (w_plus - w_minus) / denom if denom > 0 else 0.0
         paired_effect_ci = _bootstrap_paired_rank_ci(x, y, iterations=bootstrap_iterations) if bootstrap_iterations else None
         return {**out, "method": "Wilcoxon signed-rank", "statistic": _fmt(result.statistic),
-                "p": _fmt(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05), "df": None,
+                "p": _fmt(result.pvalue), "p_exact": float(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05), "df": None,
                 "n_nonzero_differences": int(len(nonzero)), "n_zero_differences": int((diff == 0).sum()),
                 "zero_method": "wilcox (zero differences removed)", "p_method": "scipy auto (exact or asymptotic)",
                 "effect": {"name": "matched-pairs rank-biserial correlation", "rank_biserial_r": _fmt(r),
@@ -544,7 +544,7 @@ def compare_two(x, y, paired: bool = False, bootstrap_iterations: int = 500) -> 
     else:
         effect["ci95"] = None
     out.update({"method": "Mann-Whitney U (Wilcoxon rank-sum)", "statistic": _fmt(result.statistic),
-                "p": _fmt(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05),
+                "p": _fmt(result.pvalue), "p_exact": float(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05),
                 "df": None, "effect": effect,
                 "median1": _fmt(np.median(x)), "median2": _fmt(np.median(y)),
                 "mean_diff_ci95": None,
@@ -652,7 +652,7 @@ def compare_many(groups, names=None, posthoc_correction="holm", bootstrap_iterat
     if normal and equal_var:
         result = stats.f_oneway(*cleaned)
         out.update({"method": "one-way ANOVA", "statistic": _fmt(result.statistic),
-                    "p": _fmt(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05), "df_between": k - 1,
+                    "p": _fmt(result.pvalue), "p_exact": float(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05), "df_between": k - 1,
                     "df_within": sum(len(g) for g in cleaned) - k})
     elif normal:
         ns = np.array([len(g) for g in cleaned], dtype=float)
@@ -672,7 +672,7 @@ def compare_many(groups, names=None, posthoc_correction="holm", bootstrap_iterat
         df2 = (k ** 2 - 1) / (3 * lam)
         p_welch = float(stats.f.sf(f_value, k - 1, df2))
         out.update({"method": "Welch's ANOVA", "statistic": _fmt(f_value),
-                    "p": _fmt(p_welch), "significant_0.05": bool(p_welch < 0.05), "df_between": k - 1,
+                    "p": _fmt(p_welch), "p_exact": p_welch, "significant_0.05": bool(p_welch < 0.05), "df_between": k - 1,
                     "df_within": _fmt(df2)})
         out["effect"]["note"] = "classical eta/omega shown descriptively; omnibus test is Welch ANOVA"
     else:
@@ -683,7 +683,7 @@ def compare_many(groups, names=None, posthoc_correction="holm", bootstrap_iterat
         n_total = sum(len(g) for g in cleaned)
         eta_h = (result.statistic - k + 1) / (n_total - k) if n_total > k else None
         out.update({"method": "Kruskal-Wallis H", "statistic": _fmt(result.statistic),
-                    "p": _fmt(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05), "df": k - 1,
+                    "p": _fmt(result.pvalue), "p_exact": float(result.pvalue), "significant_0.05": bool(result.pvalue < 0.05), "df": k - 1,
                     "df_between": k - 1, "df_within": n_total - k})
         out["effect"] = {"name": "eta squared based on H", "eta_squared_H": _fmt(eta_h),
                          "formula": "(H-k+1)/(N-k)", "ci95": None}
@@ -732,6 +732,103 @@ def compare_many(groups, names=None, posthoc_correction="holm", bootstrap_iterat
     return out
 
 
+def categorical_association(x, y, bootstrap_iterations=200) -> dict:
+    """Categorical association with sparse-table safeguards and noncentral-chi-square V CI."""
+    if not HAVE_SCIPY:
+        return {"error": "scipy unavailable", "method": None, "p": None}
+    raw_x, raw_y = list(x), list(y)
+    if len(raw_x) != len(raw_y):
+        return {"error": "categorical inputs must have equal lengths", "method": None, "p": None}
+    def present(value):
+        if value is None:
+            return False
+        if isinstance(value, str):
+            return value.strip().lower() not in MISSING_STRINGS
+        try:
+            return not bool(np.isnan(value))
+        except TypeError:
+            return True
+    pairs = [(a, b) for a, b in zip(raw_x, raw_y) if present(a) and present(b)]
+    out = {"design": "categorical_association", "n_input": len(raw_x), "n_complete": len(pairs),
+           "n_incomplete_excluded": len(raw_x) - len(pairs)}
+    if len(pairs) < 3:
+        return {**out, "method": None, "p": None, "error": "fewer than three complete categorical pairs"}
+    x_levels, y_levels = sorted({str(a) for a, _ in pairs}), sorted({str(b) for _, b in pairs})
+    if len(x_levels) < 2 or len(y_levels) < 2:
+        return {**out, "method": None, "p": None, "error": "association requires at least two levels per variable"}
+    if len(x_levels) > 30 or len(y_levels) > 30:
+        return {**out, "method": None, "p": None, "error": "more than 30 levels; aggregate or prespecify categories"}
+    x_index, y_index = {v: i for i, v in enumerate(x_levels)}, {v: i for i, v in enumerate(y_levels)}
+    table = np.zeros((len(x_levels), len(y_levels)), dtype=int)
+    for a, b in pairs:
+        table[x_index[str(a)], y_index[str(b)]] += 1
+    chi2_raw, _, df_effect, expected = stats.chi2_contingency(table, correction=False)
+    sparse = bool(np.any(expected < 1) or np.mean(expected < 5) > 0.2)
+    use_fisher = table.shape == (2, 2) and sparse
+    monte_carlo = None
+    if use_fisher:
+        odds_ratio, p_value = stats.fisher_exact(table, alternative="two-sided")
+        statistic, statistic_name, method, df = float(chi2_raw), "uncorrected Pearson chi-square (Fisher p)", "Fisher exact", None
+    elif sparse:
+        rng = np.random.default_rng(DEFAULT_SEED)
+        y_values = np.asarray([str(b) for _, b in pairs], dtype=object)
+        x_values = [str(a) for a, _ in pairs]
+        iterations = max(2000, int(bootstrap_iterations or 0))
+        exceed = 0
+        with np.errstate(divide="ignore", invalid="ignore"):
+            for _ in range(iterations):
+                permuted = rng.permutation(y_values)
+                boot = np.zeros_like(table)
+                for a, b in zip(x_values, permuted):
+                    boot[x_index[a], y_index[b]] += 1
+                value = float(np.sum((boot - expected) ** 2 / expected))
+                exceed += value >= float(chi2_raw) - 1e-12
+        p_value = (exceed + 1) / (iterations + 1)
+        statistic, statistic_name, method, df = float(chi2_raw), "Pearson chi-square", "Chi-square Monte Carlo permutation", df_effect
+        monte_carlo = {"iterations": iterations, "seed": DEFAULT_SEED, "exceedances": int(exceed)}
+    else:
+        correction = table.shape == (2, 2)
+        chi2, p_value, df, expected = stats.chi2_contingency(table, correction=correction)
+        statistic, statistic_name = float(chi2), "chi-square"
+        method = "Chi-square with Yates correction" if correction else "Chi-square independence"
+    denom = len(pairs) * min(table.shape[0] - 1, table.shape[1] - 1)
+    cramer_v = math.sqrt(float(chi2_raw) / denom) if denom > 0 else None
+    ci = None
+    if cramer_v is not None and df_effect > 0:
+        observed = float(chi2_raw)
+        if observed <= 0:
+            ci = {"ci": [0.0, 1.0], "method": "conservative bounded interval; noncentral inversion undefined at zero",
+                  "df": df_effect, "noncentrality_ci": None}
+        else:
+            def solve_ncp(target):
+                low, high = 0.0, 1.0
+                while stats.ncx2.cdf(observed, df_effect, high) > target and high < 1e10:
+                    high *= 2
+                for _ in range(80):
+                    middle = (low + high) / 2
+                    if stats.ncx2.cdf(observed, df_effect, middle) > target:
+                        low = middle
+                    else:
+                        high = middle
+                return (low + high) / 2
+            lower_ncp = solve_ncp(0.975) if stats.ncx2.cdf(observed, df_effect, 0) > 0.975 else 0.0
+            upper_ncp = solve_ncp(0.025)
+            lower = min(1.0, math.sqrt(lower_ncp / denom))
+            upper = min(1.0, math.sqrt(upper_ncp / denom))
+            ci = {"ci": [_fmt(lower), _fmt(upper)], "method": "noncentral chi-square inversion (asymptotic), bounded to [0,1]",
+                  "df": df_effect, "noncentrality_ci": [_fmt(lower_ncp), _fmt(upper_ncp)]}
+    return {**out, "method": method, "statistic": _fmt(statistic), "statistic_name": statistic_name,
+            "odds_ratio": _fmt(odds_ratio) if use_fisher else None,
+            "p": _fmt(p_value), "p_exact": float(p_value), "significant_0.05": bool(p_value < 0.05), "df": df,
+            "monte_carlo": monte_carlo,
+            "contingency": {"x_levels": x_levels, "y_levels": y_levels, "counts": table.tolist(),
+                            "expected": expected.tolist(), "min_expected": _fmt(expected.min()), "sparse": sparse},
+            "effect": {"name": "Cramer's V", "value": _fmt(cramer_v), "ci95": ci,
+                       "ci_method": "noncentral chi-square inversion" if ci else None,
+                       "direction": "nonnegative association strength; inspect contingency proportions"},
+            "note": "p-value and effect-interval methods may differ; see method, monte_carlo and ci_method"}
+
+
 def pearson_or_spearman(x, y) -> dict:
     """Correlation after complete-pair filtering, with Fisher-z interval."""
     if not HAVE_SCIPY:
@@ -771,7 +868,7 @@ def describe(x, name: str = "x", unit: str = "") -> dict:
     """Descriptive statistics; quantiles use NumPy's linear interpolation rule."""
     a, counts = _finite_sample(x)
     n = len(a)
-    base = {"variable": name, "unit": unit, **counts, "n": n,
+    base = {"variable": name, "kind": "numeric", "unit": unit, **counts, "n": n,
             "quantile_method": "linear", "ddof": 1}
     if n == 0:
         return {**base, "mean": None, "median": None, "sd": None, "min": None,
