@@ -1,87 +1,58 @@
 {
-  "case_id": "CHANGE_ME",
+  "case_id": "case-id-from-input",
   "status": "partial",
   "input": {
-    "task_path": null,
-    "data_source": null,
-    "source_detail": {},
+    "case_path": "/input/case.json",
+    "task_path": "/input/task.md",
+    "plan_path": "/app/work/analysis_plan.json",
+    "data_source": "declared-in-plan",
     "columns": [],
-    "units": {},
-    "n_rows_original_including_quarantined": null,
-    "n_rows_after_deduplication": null,
-    "analysis_selection": {},
-    "task_requires_inference": null
+    "column_metadata": {},
+    "units": {}
   },
   "summary": {
-    "main_result": "填写方法、方向、效应量、区间、证据强度和限制",
-    "n_analyses": 0
+    "main_result": "replace with measured findings",
+    "n_analyses_planned": 0,
+    "n_analyses_completed": 0,
+    "n_analyses_failed": 0,
+    "key_findings": []
   },
   "data_quality": {
-    "missing": {"columns": {}, "total_cells": null},
+    "missing": {},
     "outliers": {},
-    "duplicates": {"n_rows": null, "n_unique": null, "n_duplicate_rows": null},
-    "conversion_errors": {},
-    "custom_missing_policy": {},
+    "duplicates": {},
     "quarantined_rows": []
   },
-  "descriptive": {
-    "variable": {
-      "kind": "numeric",
-      "unit": null,
-      "n": null,
-      "mean": null,
-      "median": null,
-      "sd": null,
-      "q1": null,
-      "q3": null,
-      "iqr": null,
-      "min": null,
-      "max": null,
-      "skewness": null,
-      "kurtosis": null,
-      "mean_ci95": null
-    }
-  },
-  "assumptions": {
-    "normality": {"method": "Shapiro-Wilk", "statistic": null, "p": null, "normal_at_0.05": null},
-    "variance": {"method": "Levene", "statistic": null, "p": null, "homogeneous_at_0.05": null}
-  },
-  "inference": {
-    "method": null,
-    "statistic": null,
-    "df": null,
-    "p": null,
-    "pairwise": []
-  },
-  "effect_size": {
-    "name": null,
-    "value": null,
-    "ci95": null,
-    "ci_method": null,
-    "direction": null
-  },
-  "confidence_intervals": {
-    "mean_difference": null,
-    "detail": null,
-    "effect_size": null
-  },
-  "interpretation": "填写效应方向、效应量及95% CI、检验统计量、自由度、精确p值、实际意义和适用限制。",
+  "descriptive": {},
+  "assumptions": {},
+  "inference": {"method": null, "statistic": null, "df": null, "p": null},
+  "effect_size": {},
+  "confidence_intervals": {"mean_difference": null, "effect_size": null},
+  "interpretation": "",
   "analyses": [],
-  "sensitivity": null,
+  "plan_coverage": {
+    "planned_ids": [],
+    "completed_ids": [],
+    "pending_ids": [],
+    "failed": {},
+    "sensitivity_issues": [],
+    "sensitivity_changes": []
+  },
   "sources": [],
-  "uncertainty": ["列出需要人工确认的设计、单位、缺失、异常值、重复记录和契约字段。"],
+  "uncertainty": [],
   "change_records": [],
   "reproducibility": {
     "code": "code/analyze_case.py and code/statskit.py",
-    "script_sha256": null,
-    "statskit_sha256": null,
     "dependencies": {},
-    "random_seed": 20261220,
-    "input_sha256": {"case": null, "task": null},
-    "data_sha256": {"raw": null, "cleaned": null},
-    "raw_snapshot": null,
-    "command_argv": [],
-    "deterministic_numeric": true
+    "data_sha256": {},
+    "plan_sha256": null,
+    "random_seed": 20261220
   },
-  "completion_blockers": ["template not yet populated from actual task data"]
+  "artifacts": {
+    "cleaned": "cleaned.csv",
+    "tables": ["tables/descriptive.csv", "tables/inference.csv", "tables/posthoc.csv"],
+    "figures": [],
+    "report": "report.md",
+    "plan": "analysis_plan.json"
+  }
 }
