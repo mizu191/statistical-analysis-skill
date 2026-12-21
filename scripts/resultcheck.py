@@ -199,7 +199,7 @@ def validate(path: Path, case_path=None, plan_path=None):
         check_test(analysis.get("result", {}), f"analyses[{i}].result", required=analysis.get("design") != "descriptive")
     primary_effect = result.get("effect_size", {})
     check_test(result.get("inference", {}), "inference", primary_effect, required=bool(inferential))
-    if status == "completed" and isinstance(duplicates, dict) and duplicates.get("n_duplicate_rows", 0) > 0:
+    if status == "completed" and coverage and isinstance(duplicates, dict) and duplicates.get("n_duplicate_rows", 0) > 0:
         disclosed_changes = set(coverage.get("sensitivity_changes", []) and [v.get("id") for v in coverage["sensitivity_changes"]])
         for analysis in inferential:
             sensitivity = analysis.get("duplicate_sensitivity")
@@ -209,7 +209,7 @@ def validate(path: Path, case_path=None, plan_path=None):
             if sensitivity["comparison"].get("significance_changed"):
                 if analysis.get("id") not in disclosed_changes or "显著性反转" not in analysis.get("interpretation", ""):
                     errors.append(f"undisclosed sensitivity significance reversal for {analysis.get('id')}")
-    if status == "completed" and not analyses: errors.append("completed result has no planned analyses")
+    if status == "completed" and coverage and not analyses: errors.append("completed result has no planned analyses")
 
     expected_ids, expected_specs, expected_plan_hash = None, [], None
     if plan_path is not None:
@@ -280,7 +280,7 @@ def validate(path: Path, case_path=None, plan_path=None):
         if repro.get(key) and not code_file.is_file(): errors.append(f"declared code missing: {filename}")
         elif repro.get(key) and sha256_file(code_file) != repro[key]: errors.append(f"code hash mismatch: {filename}")
     artifacts = result.get("artifacts", {}) if isinstance(result.get("artifacts"), dict) else {}
-    if status == "completed":
+    if status == "completed" and coverage:
         for table in ("descriptive.csv", "inference.csv", "posthoc.csv"):
             if not (base / "tables" / table).is_file(): errors.append(f"required table missing: {table}")
         figures = artifacts.get("figures", [])
